@@ -68,7 +68,7 @@ export async function processUserDataForDateAndAction(
 
     if (handler.checkFitbitAPIType(queriedData.dataFromQuery)) {
       fs.writeFileSync(
-        `~/scriptToTestOutput/${action}_${userData.user_id}_${dateQueried}.json`,
+        `/home/eric/scriptToTestOutput/${action}_${userData.user_id}_${dateQueried}.json`,
         JSON.stringify(queriedData.dataFromQuery, null, 2)
       );
       console.log(`[SAVED] ${action} data → logs/${action}_${userData.user_id}_${dateQueried}.json`);
