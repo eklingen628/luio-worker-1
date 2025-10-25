@@ -5,7 +5,7 @@ import { FitBitUserIDData } from '../types';
 import { ConfigType, DATA_HANDLERS, SCOPE_ACTIONS } from '../handlers/dataHandlers';
 import { pool } from '../db/connection';
 import { dateIsValid } from '../utils/date';
-
+import fs from 'fs'
 
 
 export async function processUserData(
@@ -56,105 +56,31 @@ export async function processUserDataForDateAndAction(
   userData: FitBitUserIDData, 
   dateQueried: string,
   action: ConfigType
-): Promise<FitBitUserIDData | void> {
+): Promise<void> {
   try {
-
     const handler = DATA_HANDLERS[action];
-
-    if (!handler) {
-      console.error(`Error getting handler for ${action}`)
-      return
-    }
+    if (!handler) return;
     
-    if (!dateIsValid(userData.first_added, dateQueried)) {
-      console.error(`Error, for user ${userData.user_id}, the date queried ${dateQueried} is earlier than first added ${new Date(userData.first_added).toISOString()}. Cancelling query.`)
-      return
-    }
+    if (!dateIsValid(userData.first_added, dateQueried)) return;
 
     const queriedData = await getData(userData, action, dateQueried);
+    if (!queriedData) return;
 
-    if (!queriedData) {
-      console.log(`No data returned for ${action} on ${dateQueried} for user ${userData.user_id}`);
-      return;
-    }
-
-    console.log(`Processing ${action} data for user ${userData.user_id} on ${dateQueried}`);
-    
-
-    
     if (handler.checkFitbitAPIType(queriedData.dataFromQuery)) {
-      await handler.insert(queriedData.dataFromQuery, dateQueried, userData.user_id, userData.first_added);
+      fs.writeFileSync(
+        `~/scriptToTestOutput/${action}_${userData.user_id}_${dateQueried}.json`,
+        JSON.stringify(queriedData.dataFromQuery, null, 2)
+      );
+      console.log(`[SAVED] ${action} data → logs/${action}_${userData.user_id}_${dateQueried}.json`);
     } else {
       console.log(`Type mismatch for ${action} data - expected data type not found. The following data was found:`);
-      console.log(queriedData.dataFromQuery)
+      console.log(queriedData.dataFromQuery);
     }
   } catch (err) {
-    // Handle token expiration
     if (err instanceof TokenExpiredError) {
-      console.log("Token expired, refreshing and retrying...");
-      
-      try {
-        // Refresh token to get new token data
-        const refreshedTokenData = await refreshToken(userData);
-        
-        // Start a new database client for transaction
-        const client = await pool.connect();
-        
-        try {
-          // Begin transaction
-          await client.query('BEGIN');
-          
-          // Insert the refreshed token data
-          await insertUserData(refreshedTokenData, client);
-          
-          // Get the updated user data with the new token
-          const updatedUserData = await getOneUserData(refreshedTokenData.user_id, client);
-          
-          // Commit the transaction
-          await client.query('COMMIT');
-          
-          if (!updatedUserData) {
-            console.log("Failed to get updated user data after token refresh");
-            return;
-          }
-
-          // Retry the original API call with the new token
-          const retryData = await getData(updatedUserData, action, dateQueried);
-          
-          if (!retryData) {
-            console.log(`Retry failed for ${action} on ${dateQueried} for user ${userData.user_id}`);
-            return;
-          }
-
-          console.log(`Processing ${action} data for user ${userData.user_id} on ${dateQueried} (retry)`);
-          
-          const handler = DATA_HANDLERS[action];
-          if (handler && handler.checkFitbitAPIType(retryData.dataFromQuery)) {
-            await handler.insert(retryData.dataFromQuery, dateQueried, userData.user_id, userData.first_added);
-          } else {
-            console.log(`Type mismatch for ${action} data - expected data type not found. The following data was found:`);
-            console.log(retryData.dataFromQuery)
-          }
-          
-          // Return the updated user data so it can be used for subsequent actions
-          return updatedUserData;
-          
-        } catch (transactionErr) {
-          // Rollback transaction on error
-          await client.query('ROLLBACK');
-          console.error("Transaction failed during token refresh:", transactionErr);
-          return;
-        } finally {
-          // Always release the client
-          client.release();
-        }
-      } catch (refreshErr) {
-        console.error("Token refresh failed:", refreshErr);
-        return;
-      }
+      console.log("Token expired, skipping.");
     } else {
-      // Re-throw other errors
-      throw err;
+      console.error(err);
     }
   }
 }
