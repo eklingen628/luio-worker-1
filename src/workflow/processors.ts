@@ -19,9 +19,6 @@ export async function processUserData(
   if (actionInput === 'all') {
     for (const action of SCOPE_ACTIONS) {
       const result = await processUserDataForDateRange(currentUserData, dateRange, action);
-      if (result) {
-        currentUserData = result;
-      }
     }
 
   }
@@ -42,9 +39,6 @@ export async function processUserDataForDateRange(
 
   for (const date of dateRange) {
     const result = await processUserDataForDateAndAction(currentUserData, date, actionInput);
-    if (result) {
-      currentUserData = result;
-    }
   }
 
   return currentUserData;
@@ -80,7 +74,7 @@ export async function processUserDataForDateAndAction(
     if (err instanceof TokenExpiredError) {
       console.log("Token expired, skipping.");
     } else {
-      console.error(err);
+      console.log(err);
     }
   }
 }
